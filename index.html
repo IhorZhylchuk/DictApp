@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         body {
@@ -362,6 +363,34 @@
                 createdAt: Date.now() - 5000
             }
         ];
+        const sb = window.supabase.createClient("https://sgwwmyvxikvajrwkjcdw.supabase.co/rest/v1/", "sb_publishable_XJbT2iewpDbUMybi5xw1DQ_yhCLsXkI");
+
+async function signIn(email, password) {
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data.user;
+}
+
+async function loadWords() {
+  const { data, error } = await sb
+    .from("words")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+async function saveWordToCloud(entry) {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) throw new Error("Войдите в аккаунт для синхронизации");
+  const { data, error } = await sb
+    .from("words")
+    .insert([{ ...entry, user_id: user.id }])
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
 
         // =========================================================================
         // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
@@ -378,7 +407,7 @@
             }
             lucide.createIcons();
         });
-
+/*
         function loadVocabulary() {
             try {
                 const saved = localStorage.getItem(STORAGE_KEY);
@@ -401,7 +430,7 @@
                 showToast('Не удалось сохранить данные в браузере', 'error');
             }
         }
-
+*/
         // =========================================================================
         // УПРАВЛЕНИЕ АКЦЕНТОМ И ОЗВУЧКОЙ (WEB SPEECH API)
         // =========================================================================
