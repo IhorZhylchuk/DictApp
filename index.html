@@ -423,6 +423,7 @@
                 createdAt: Date.now() - 5000
             }
         ];
+
         const sb = window.supabase.createClient("https://sgwwmyvxikvajrwkjcdw.supabase.co", "sb_publishable_XJbT2iewpDbUMybi5xw1DQ_yhCLsXkI");
         let currentUser = null;
         let isSyncingCloud = false;
@@ -1320,7 +1321,7 @@ ${openExamplesText}
             document.getElementById('edit-modal').classList.add('hidden');
         }
 
-        function saveEditedWord(event) {
+        async function saveEditedWord(event) {
             event.preventDefault();
             const id = document.getElementById('edit-id').value;
             const idx = vocabulary.findIndex(w => w.id === id);
