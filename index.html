@@ -81,6 +81,13 @@
                     </button>
                 </div>
 
+                <!-- Кнопка облачной синхронизации -->
+                <button onclick="openAuthModal()" id="cloud-sync-btn" class="p-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl border border-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer" title="Облачная синхронизация (ПК + Телефон)">
+                    <i data-lucide="cloud" class="w-4 h-4"></i>
+                    <span id="cloud-status-label" class="text-xs font-medium hidden md:inline">Облако</span>
+                    <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+                </button>
+
                 <!-- Кнопка настроек API -->
                 <button onclick="openSettingsModal()" class="p-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl border border-slate-200 transition-colors flex items-center gap-1.5" title="Настройки Gemini API">
                     <i data-lucide="settings" class="w-4 h-4"></i>
@@ -292,6 +299,59 @@
         </div>
     </div>
 
+    <!-- Модальное окно входа / синхронизации Supabase -->
+    <div id="auth-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-fade-in">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="cloud" class="w-5 h-5 text-indigo-600"></i>
+                    <span>Облачная синхронизация (Supabase)</span>
+                </h3>
+                <button onclick="closeAuthModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="auth-logged-out-view" class="mt-4 space-y-4">
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Войдите в аккаунт Supabase (или зарегистрируйте новый), чтобы словарь автоматически сохранялся в облаке и синхронизировался между компьютером и телефоном.
+                </p>
+                <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Email</label>
+                        <input type="email" id="auth-email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Пароль</label>
+                        <input type="password" id="auth-password" required minlength="6" placeholder="Минимум 6 символов" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div id="auth-error-msg" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></div>
+                    <div class="flex flex-col sm:flex-row gap-2 pt-2">
+                        <button type="submit" id="auth-login-btn" class="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl transition-colors cursor-pointer">
+                            Войти
+                        </button>
+                        <button type="button" onclick="handleSignUp()" id="auth-signup-btn" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium rounded-xl transition-colors cursor-pointer">
+                            Регистрация
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <div id="auth-logged-in-view" class="hidden mt-4 space-y-4">
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900">
+                    <div class="font-semibold">Вы вошли в аккаунт</div>
+                    <div id="auth-user-email" class="text-xs text-emerald-700 mt-0.5 break-all"></div>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <button type="button" onclick="syncCloudNow()" class="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl transition-colors cursor-pointer">
+                        Синхронизировать сейчас
+                    </button>
+                    <button type="button" onclick="handleSignOut()" class="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-medium rounded-xl transition-colors cursor-pointer">
+                        Выйти
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Всплывающее уведомление (Toast) -->
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -363,39 +423,239 @@
                 createdAt: Date.now() - 5000
             }
         ];
-        const sb = window.supabase.createClient("https://sgwwmyvxikvajrwkjcdw.supabase.co/rest/v1/", "sb_publishable_XJbT2iewpDbUMybi5xw1DQ_yhCLsXkI");
+        const sb = window.supabase.createClient("https://sgwwmyvxikvajrwkjcdw.supabase.co", "sb_publishable_XJbT2iewpDbUMybi5xw1DQ_yhCLsXkI");
+        let currentUser = null;
+        let isSyncingCloud = false;
 
-async function signIn(email, password) {
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data.user;
-}
+        function safeJsonParse(val, fallback) {
+            if (typeof val !== 'string') return val ?? fallback;
+            try {
+                return JSON.parse(val);
+            } catch {
+                return fallback;
+            }
+        }
 
-async function loadWords() {
-  const { data, error } = await sb
-    .from("words")
-    .select("*")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return data;
-}
+        function mapCloudRowToWordItem(row) {
+            const translations = safeJsonParse(row.meanings, []);
+            const examples = safeJsonParse(row.examples, []);
+            return {
+                id: row.id,
+                word: row.word,
+                phonetic: row.phonetic || '',
+                translations: Array.isArray(translations) ? translations : [],
+                examples: Array.isArray(examples) ? examples : [],
+                createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
+            };
+        }
 
-async function saveWordToCloud(entry) {
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) throw new Error("Войдите в аккаунт для синхронизации");
-  const { data, error } = await sb
-    .from("words")
-    .insert([{ ...entry, user_id: user.id }])
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
-}
+        function serializeWordItemForCloud(item, userId) {
+            return {
+                id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(item.id)) ? item.id : undefined,
+                user_id: userId,
+                word: item.word,
+                phonetic: item.phonetic || '',
+                meanings: JSON.stringify(item.translations || []),
+                examples: JSON.stringify(item.examples || [])
+            };
+        }
+
+        async function signIn(email, password) {
+            const { data, error } = await sb.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            return data.user;
+        }
+
+        async function signUp(email, password) {
+            const { data, error } = await sb.auth.signUp({ email, password });
+            if (error) throw error;
+            return data;
+        }
+
+        async function signOutCloud() {
+            const { error } = await sb.auth.signOut();
+            if (error) throw error;
+        }
+
+        async function loadWords() {
+            const { data, error } = await sb
+                .from("words")
+                .select("*")
+                .order("created_at", { ascending: false });
+            if (error) throw error;
+            return (data || []).map(mapCloudRowToWordItem);
+        }
+
+        async function saveWordToCloud(entry) {
+            const { data: { user } } = await sb.auth.getUser();
+            if (!user) throw new Error("Войдите в аккаунт для синхронизации");
+            const payload = serializeWordItemForCloud(entry, user.id);
+            if (!payload.id) delete payload.id;
+            const { data, error } = await sb
+                .from("words")
+                .upsert([payload], { onConflict: 'id' })
+                .select()
+                .single();
+            if (error) throw error;
+            return mapCloudRowToWordItem(data);
+        }
+
+        async function updateWordInCloud(item) {
+            const { data: { user } } = await sb.auth.getUser();
+            if (!user) return;
+            const payload = serializeWordItemForCloud(item, user.id);
+            const { data, error } = await sb
+                .from("words")
+                .update({
+                    word: payload.word,
+                    phonetic: payload.phonetic,
+                    meanings: payload.meanings,
+                    examples: payload.examples
+                })
+                .eq("id", item.id)
+                .select()
+                .single();
+            if (error) throw error;
+            return mapCloudRowToWordItem(data);
+        }
+
+        async function deleteWordFromCloud(id) {
+            const { data: { user } } = await sb.auth.getUser();
+            if (!user) return;
+            const { error } = await sb
+                .from("words")
+                .delete()
+                .eq("id", id);
+            if (error) throw error;
+        }
+
+        function updateCloudStatusUI() {
+            const dot = document.getElementById('cloud-status-dot');
+            const label = document.getElementById('cloud-status-label');
+            const loggedOutView = document.getElementById('auth-logged-out-view');
+            const loggedInView = document.getElementById('auth-logged-in-view');
+            const userEmailEl = document.getElementById('auth-user-email');
+
+            if (currentUser) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                if (label) label.textContent = 'Облако вкл.';
+                loggedOutView.classList.add('hidden');
+                loggedInView.classList.remove('hidden');
+                if (userEmailEl) userEmailEl.textContent = currentUser.email || '';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-slate-300';
+                if (label) label.textContent = 'Облако';
+                loggedOutView.classList.remove('hidden');
+                loggedInView.classList.add('hidden');
+            }
+        }
+
+        function openAuthModal() {
+            document.getElementById('auth-error-msg').classList.add('hidden');
+            updateCloudStatusUI();
+            document.getElementById('auth-modal').classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('auth-modal').classList.add('hidden');
+        }
+
+        function showAuthError(msg) {
+            const el = document.getElementById('auth-error-msg');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        async function handleAuthSubmit(event) {
+            event.preventDefault();
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            document.getElementById('auth-error-msg').classList.add('hidden');
+            try {
+                const user = await signIn(email, password);
+                currentUser = user;
+                updateCloudStatusUI();
+                await syncCloudNow();
+                closeAuthModal();
+                showToast('Вы вошли и синхронизировали словарь с облаком!', 'success');
+            } catch (err) {
+                showAuthError(err.message || 'Ошибка входа. Проверьте email и пароль.');
+            }
+        }
+
+        async function handleSignUp() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            if (!email || password.length < 6) {
+                showAuthError('Введите корректный email и пароль (не менее 6 символов).');
+                return;
+            }
+            document.getElementById('auth-error-msg').classList.add('hidden');
+            try {
+                const data = await signUp(email, password);
+                if (data.user && data.session) {
+                    currentUser = data.user;
+                    updateCloudStatusUI();
+                    await syncCloudNow();
+                    closeAuthModal();
+                    showToast('Аккаунт создан, словарь синхронизирован!', 'success');
+                } else {
+                    showToast('Подтвердите регистрацию по ссылке из письма на почте, затем войдите.', 'info');
+                }
+            } catch (err) {
+                showAuthError(err.message || 'Не удалось зарегистрировать аккаунт.');
+            }
+        }
+
+        async function handleSignOut() {
+            try {
+                await signOutCloud();
+                currentUser = null;
+                updateCloudStatusUI();
+                closeAuthModal();
+                showToast('Вы вышли из облачного аккаунта', 'info');
+            } catch (err) {
+                showToast('Ошибка при выходе из аккаунта', 'error');
+            }
+        }
+
+        async function syncCloudNow() {
+            if (!currentUser || isSyncingCloud) return;
+            isSyncingCloud = true;
+            try {
+                const cloudWords = await loadWords();
+                const cloudByLower = new Map(cloudWords.map(w => [w.word.toLowerCase(), w]));
+                const merged = [...cloudWords];
+
+                for (const localItem of vocabulary) {
+                    const key = localItem.word.toLowerCase();
+                    if (!cloudByLower.has(key)) {
+                        try {
+                            const pushed = await saveWordToCloud(localItem);
+                            merged.push(pushed);
+                            cloudByLower.set(key, pushed);
+                        } catch (e) {
+                            merged.push(localItem);
+                        }
+                    }
+                }
+
+                merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                vocabulary = merged;
+                saveVocabulary();
+                renderDictionary();
+            } catch (err) {
+                console.error('Ошибка синхронизации с Supabase:', err);
+                showToast('Не удалось синхронизировать с облаком (проверьте таблицу words и RLS в Supabase)', 'error');
+            } finally {
+                isSyncingCloud = false;
+            }
+        }
 
         // =========================================================================
         // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
         // =========================================================================
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
             loadVocabulary();
             updateApiStatusIndicator();
             
@@ -406,8 +666,27 @@ async function saveWordToCloud(entry) {
                 renderDictionary();
             }
             lucide.createIcons();
+
+            try {
+                const { data: { session } } = await sb.auth.getSession();
+                currentUser = session?.user || null;
+                updateCloudStatusUI();
+                if (currentUser) {
+                    await syncCloudNow();
+                }
+            } catch (e) {
+                console.warn('Проверка сессии Supabase:', e);
+            }
+
+            sb.auth.onAuthStateChange(async (_event, session) => {
+                currentUser = session?.user || null;
+                updateCloudStatusUI();
+                if (currentUser) {
+                    await syncCloudNow();
+                }
+            });
         });
-/*
+
         function loadVocabulary() {
             try {
                 const saved = localStorage.getItem(STORAGE_KEY);
@@ -430,7 +709,7 @@ async function saveWordToCloud(entry) {
                 showToast('Не удалось сохранить данные в браузере', 'error');
             }
         }
-*/
+
         // =========================================================================
         // УПРАВЛЕНИЕ АКЦЕНТОМ И ОЗВУЧКОЙ (WEB SPEECH API)
         // =========================================================================
@@ -537,7 +816,16 @@ async function saveWordToCloud(entry) {
                     createdAt: Date.now()
                 };
 
-                vocabulary.unshift(newEntry);
+                let savedEntry = newEntry;
+                if (currentUser) {
+                    try {
+                        savedEntry = await saveWordToCloud(newEntry);
+                    } catch (cloudErr) {
+                        console.error('Ошибка записи в Supabase:', cloudErr);
+                        showToast('Сохранено локально, но облако вернуло ошибку: ' + (cloudErr.message || ''), 'error');
+                    }
+                }
+                vocabulary.unshift(savedEntry);
                 saveVocabulary();
                 renderDictionary();
 
@@ -993,13 +1281,20 @@ ${openExamplesText}
         // =========================================================================
         // РЕДАКТИРОВАНИЕ И УДАЛЕНИЕ КАРТОЧЕК
         // =========================================================================
-        function deleteWord(id) {
+        async function deleteWord(id) {
             const target = vocabulary.find(w => w.id === id);
             if (!target) return;
             vocabulary = vocabulary.filter(w => w.id !== id);
             saveVocabulary();
             renderDictionary();
             showToast(`Слово «${target.word}» удалено`, 'info');
+            if (currentUser) {
+                try {
+                    await deleteWordFromCloud(id);
+                } catch (err) {
+                    console.error('Ошибка удаления из Supabase:', err);
+                }
+            }
         }
 
         function openEditModal(id) {
@@ -1067,6 +1362,19 @@ ${openExamplesText}
             renderDictionary();
             closeEditModal();
             showToast('Изменения сохранены', 'success');
+
+            if (currentUser) {
+                try {
+                    const updated = await updateWordInCloud(vocabulary[idx]);
+                    if (updated) {
+                        vocabulary[idx] = updated;
+                        saveVocabulary();
+                        renderDictionary();
+                    }
+                } catch (err) {
+                    console.error('Ошибка обновления в Supabase:', err);
+                }
+            }
         }
 
         // =========================================================================
