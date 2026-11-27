@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexiFlow AI — Умный словарь английского языка</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Плавная анимация появления */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        /* Стилизация выделения слова в примерах */
+        .word-highlight {
+            background-color: #e0e7ff;
+            color: #3730a3;
+            font-weight: 600;
+            padding: 0 4px;
+            border-radius: 4px;
+        }
+        /* Кастомный скроллбар для таблицы */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Верхняя навигационная панель -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <!-- Логотип -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-200">
+                    <i data-lucide="book-open-check" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight tracking-tight">LexiFlow <span class="text-indigo-600">AI</span></h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Умный словарь & B2–C1 тренажер</p>
+                </div>
+            </div>
+
+            <!-- Панель управления: Акцент, Экспорт, Настройки -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Выбор акцента TTS -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" title="Акцент озвучки">
+                    <button id="accent-us" onclick="setAccent('en-US')" class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all bg-white text-indigo-600 shadow-sm">
+                        US 🇺🇸
+                    </button>
+                    <button id="accent-uk" onclick="setAccent('en-GB')" class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900">
+                        UK 🇬🇧
+                    </button>
+                </div>
+
+                <!-- Кнопка настроек API -->
+                <button onclick="openSettingsModal()" class="p-2.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl border border-slate-200 transition-colors flex items-center gap-1.5" title="Настройки Gemini API">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span class="text-xs font-medium hidden md:inline">API Ключ</span>
+                    <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Блок добавления слова -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm">
+            <form id="add-word-form" onsubmit="handleAddWord(event)" class="flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <i data-lucide="sparkles" class="w-5 h-5 text-indigo-500"></i>
+                    </div>
+                    <input 
+                        type="text" 
+                        id="word-input" 
+                        placeholder="Введите английское слово или фразу (например: ephemeral, mitigate, call it a day)..." 
+                        required
+                        autocomplete="off"
+                        class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all text-sm sm:text-base"
+                    >
+                </div>
+                <button 
+                    type="submit" 
+                    id="submit-btn"
+                    class="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-medium rounded-xl shadow-sm shadow-indigo-200 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    <span>Добавить слово</span>
+                </button>
+            </form>
+
+            <!-- Индикатор прогресса поиска и генерации -->
+            <div id="loading-bar" class="hidden mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-3 animate-fade-in">
+                <div class="flex items-center gap-3">
+                    <div class="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                    <span id="loading-status" class="text-sm font-medium text-indigo-700">Поиск в словарях...</span>
+                </div>
+                <span class="text-xs text-slate-400 hidden sm:inline">Free Dictionary + Cambridge + Gemini AI</span>
+            </div>
+        </section>
+
+        <!-- Панель инструментов словаря: Поиск, Счетчик, Вид и Экспорт -->
+        <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <!-- Поиск и счетчик -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+                <div class="relative flex-1 max-w-md">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </div>
+                    <input 
+                        type="text" 
+                        id="search-input" 
+                        oninput="renderDictionary()"
+                        placeholder="Поиск по слову, переводу или примеру..." 
+                        class="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                </div>
+                <div class="flex items-center gap-2 text-sm text-slate-500">
+                    <span class="bg-white px-3 py-2 rounded-xl border border-slate-200 font-medium text-slate-700">
+                        Слов в базе: <span id="words-count" class="text-indigo-600 font-bold">0</span>
+                    </span>
+                    <!-- Переключатель вида (Таблица / Карточки) -->
+                    <div class="flex items-center bg-white p-1 rounded-xl border border-slate-200">
+                        <button id="view-table-btn" onclick="setViewMode('table')" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 transition-colors" title="Вид: Сводная таблица">
+                            <i data-lucide="table" class="w-4 h-4"></i>
+                        </button>
+                        <button id="view-cards-btn" onclick="setViewMode('cards')" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-colors" title="Вид: Карточки">
+                            <i data-lucide="layout-grid" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Кнопки экспорта -->
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="exportToCSV()" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2 shadow-sm cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Скачать CSV (Excel)</span>
+                </button>
+                <button onclick="copyToClipboardTSV()" class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-sm font-medium transition-all flex items-center gap-2 shadow-sm cursor-pointer">
+                    <i data-lucide="clipboard-copy" class="w-4 h-4 text-indigo-600"></i>
+                    <span>Копировать для Google Таблиц / Notion</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Контейнер отображения словаря (Таблица) -->
+        <section id="table-view-container" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                            <th class="py-4 px-5 w-1/5 min-w-[190px]">Слово и транскрипция</th>
+                            <th class="py-4 px-5 w-1/4 min-w-[230px]">Все значения и переводы</th>
+                            <th class="py-4 px-5 w-1/2 min-w-[340px]">Примеры уровня B2–C1 и литературный перевод</th>
+                            <th class="py-4 px-4 w-20 text-right">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dictionary-table-body" class="divide-y divide-slate-200 text-sm">
+                        <!-- Строки генерируются через JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Контейнер отображения словаря (Карточки для мобильных или по выбору) -->
+        <section id="cards-view-container" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Карточки генерируются через JS -->
+        </section>
+
+        <!-- Пустое состояние -->
+        <div id="empty-state" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center">
+            <div class="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="book-open" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900 mb-1">Словарь пуст или ничего не найдено</h3>
+            <p class="text-sm text-slate-500 max-w-md mx-auto">Введите новое английское слово выше, чтобы автоматически собрать все его переводы и примеры уровня B2–C1.</p>
+        </div>
+
+    </main>
+
+    <!-- Модальное окно редактирования слова -->
+    <div id="edit-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto animate-fade-in">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-indigo-600"></i>
+                    <span>Редактировать карточку слова</span>
+                </h3>
+                <button onclick="closeEditModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form id="edit-form" onsubmit="saveEditedWord(event)" class="mt-4 space-y-4">
+                <input type="hidden" id="edit-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Слово / Фраза</label>
+                        <input type="text" id="edit-word" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Транскрипция</label>
+                        <input type="text" id="edit-phonetic" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Переводы по частям речи (формат: [часть речи] перевод1, перевод2)</label>
+                    <textarea id="edit-translations" rows="4" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                    <p class="text-xs text-slate-400 mt-1">Каждая часть речи с новой строки, например: <code>noun: безмятежность, спокойствие</code></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Примеры использования (формат: Английское предложение | Литературный перевод | Источник)</label>
+                    <textarea id="edit-examples" rows="5" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                    <p class="text-xs text-slate-400 mt-1">Каждый пример с новой строки через вертикальную черту <code>|</code>.</p>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Отмена</button>
+                    <button type="submit" class="px-5 py-2.5 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm transition-colors">Сохранить изменения</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно настроек Gemini API -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-fade-in">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-indigo-600"></i>
+                    <span>Настройки Gemini API</span>
+                </h3>
+                <button onclick="closeSettingsModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="mt-4 space-y-4">
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Внутри интерактивной среды <strong>Gemini API</strong> работает автоматически без ввода ключа. Если вы скачали этот HTML-файл и запускаете его локально в браузере, укажите ваш бесплатный ключ из <strong>Google AI Studio</strong> для генерации B2–C1 примеров и полных переводов.
+                </p>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Пользовательский Gemini API Key (необязательно)</label>
+                    <input 
+                        type="password" 
+                        id="custom-api-key-input" 
+                        placeholder="AIzaSy..." 
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                </div>
+                <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-800">
+                    <strong>Резервный режим:</strong> Если ключ не задан и среда недоступна, приложение автоматически использует <em>Free Dictionary API + Cambridge + MyMemory</em>.
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="clearCustomApiKey()" class="px-3.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-xl transition-colors mr-auto">Сбросить ключ</button>
+                    <button type="button" onclick="closeSettingsModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Закрыть</button>
+                    <button type="button" onclick="saveCustomApiKey()" class="px-4 py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">Сохранить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Всплывающее уведомление (Toast) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // =========================================================================
+        // КОНФИГУРАЦИЯ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+        // =========================================================================
+        const STORAGE_KEY = 'lexiflow_ai_vocabulary_v1';
+        const API_KEY_STORAGE = 'lexiflow_custom_gemini_key';
+        // Системный ключ среды (подставляется автоматически в окружении Canvas)
+        const ENV_API_KEY = ""; 
+
+        let vocabulary = [];
+        let currentAccent = 'en-US';
+        let currentViewMode = 'table'; // 'table' или 'cards'
+
+        // Предустановленные демонстрационные слова при первом запуске
+        const INITIAL_DEMO_WORDS = [
+            {
+                id: 'demo-1',
+                word: 'serendipity',
+                phonetic: '/ˌser.ənˈdɪp.ə.ti/',
+                translations: [
+                    { pos: 'noun', meanings: ['счастливая случайность', 'интуитивная прозорливость', 'удачное стечение обстоятельств', 'дар находить ценное неожиданно'] }
+                ],
+                examples: [
+                    {
+                        en: 'Finding that rare first-edition manuscript in a dusty provincial bookshop was pure serendipity.',
+                        ru: 'Найти эту редкую рукопись первого издания в пыльном провинциальном книжном магазине было чистой счастливой случайностью.',
+                        source: 'AI B2–C1'
+                    },
+                    {
+                        en: 'Many breakthrough scientific discoveries owe as much to serendipity as they do to rigorous methodology.',
+                        ru: 'Многие прорывные научные открытия обязаны счастливому случаю ничуть не меньше, чем строгой методологии.',
+                        source: 'AI B2–C1'
+                    },
+                    {
+                        en: 'They met by pure serendipity at a delayed flight gate in Zurich and ended up co-founding a tech startup.',
+                        ru: 'Они познакомились по чистой случайности у выхода на задержанный рейс в Цюрихе и в итоге вместе основали технологический стартап.',
+                        source: 'Словарь / Cambridge'
+                    }
+                ],
+                createdAt: Date.now() - 10000
+            },
+            {
+                id: 'demo-2',
+                word: 'mitigate',
+                phonetic: '/ˈmɪt.ɪ.ɡeɪt/',
+                translations: [
+                    { pos: 'verb', meanings: ['смягчать (последствия, боль)', 'уменьшать, ослаблять', 'облегчать', 'снижать риски'] }
+                ],
+                examples: [
+                    {
+                        en: 'Central banks often adjust interest rates to mitigate the adverse effects of runaway inflation.',
+                        ru: 'Центральные банки часто корректируют процентные ставки, чтобы смягчить негативные последствия галопирующей инфляции.',
+                        source: 'AI B2–C1'
+                    },
+                    {
+                        en: 'Strict environmental regulations were introduced to mitigate the ecological impact of offshore drilling.',
+                        ru: 'Были введены строгие экологические нормы, чтобы уменьшить воздействие морского бурения на окружающую среду.',
+                        source: 'Словарь / Cambridge'
+                    },
+                    {
+                        en: 'Diversifying your investment portfolio is a proven strategy to mitigate unforeseen market volatility.',
+                        ru: 'Диверсификация инвестиционного портфеля — проверенная стратегия для снижения рисков непредвиденной волатильности рынка.',
+                        source: 'AI B2–C1'
+                    }
+                ],
+                createdAt: Date.now() - 5000
+            }
+        ];
+
+        // =========================================================================
+        // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadVocabulary();
+            updateApiStatusIndicator();
+            
+            // На мобильных устройствах по умолчанию удобнее показывать карточки, на десктопе — таблицу
+            if (window.innerWidth < 768) {
+                setViewMode('cards');
+            } else {
+                renderDictionary();
+            }
+            lucide.createIcons();
+        });
+
+        function loadVocabulary() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    vocabulary = JSON.parse(saved);
+                } else {
+                    vocabulary = [...INITIAL_DEMO_WORDS];
+                    saveVocabulary();
+                }
+            } catch (e) {
+                console.error('Ошибка чтения localStorage:', e);
+                vocabulary = [...INITIAL_DEMO_WORDS];
+            }
+        }
+
+        function saveVocabulary() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(vocabulary));
+            } catch (e) {
+                showToast('Не удалось сохранить данные в браузере', 'error');
+            }
+        }
+
+        // =========================================================================
+        // УПРАВЛЕНИЕ АКЦЕНТОМ И ОЗВУЧКОЙ (WEB SPEECH API)
+        // =========================================================================
+        function setAccent(accent) {
+            currentAccent = accent;
+            const usBtn = document.getElementById('accent-us');
+            const ukBtn = document.getElementById('accent-uk');
+            
+            if (accent === 'en-US') {
+                usBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all bg-white text-indigo-600 shadow-sm';
+                ukBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
+            } else {
+                ukBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all bg-white text-indigo-600 shadow-sm';
+                usBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all text-slate-600 hover:text-slate-900';
+            }
+            showToast(`Акцент озвучки: ${accent === 'en-US' ? 'Американский (US)' : 'Британский (UK)'}`, 'info');
+        }
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) {
+                showToast('Ваш браузер не поддерживает синтез речи', 'error');
+                return;
+            }
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = currentAccent;
+            utterance.rate = 0.95;
+
+            // Попытка подобрать наиболее качественный голос выбранного региона
+            const voices = window.speechSynthesis.getVoices();
+            const preferredVoice = voices.find(v => v.lang === currentAccent && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Premium'))) 
+                                || voices.find(v => v.lang === currentAccent);
+            if (preferredVoice) {
+                utterance.voice = preferredVoice;
+            }
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Предзагрузка голосов в Chrome/Edge
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+        }
+
+        // =========================================================================
+        // ПОЛУЧЕНИЕ ДАННЫХ ИЗ ОТКРЫТЫХ СЛОВАРЕЙ И GEMINI AI
+        // =========================================================================
+        async function handleAddWord(event) {
+            event.preventDefault();
+            const inputEl = document.getElementById('word-input');
+            const submitBtn = document.getElementById('submit-btn');
+            const loadingBar = document.getElementById('loading-bar');
+            const loadingStatus = document.getElementById('loading-status');
+
+            const rawWord = inputEl.value.trim();
+            if (!rawWord) return;
+
+            // Проверка на дубликат
+            const existing = vocabulary.find(item => item.word.toLowerCase() === rawWord.toLowerCase());
+            if (existing) {
+                showToast(`Слово «${existing.word}» уже есть в вашем словаре`, 'info');
+                inputEl.value = '';
+                return;
+            }
+
+            // Блокировка UI на время загрузки
+            inputEl.disabled = true;
+            submitBtn.disabled = true;
+            loadingBar.classList.remove('hidden');
+
+            try {
+                // Шаг 1: Сбор данных из Free Dictionary API и Cambridge Dictionary (через CORS прокси)
+                loadingStatus.textContent = 'Поиск в открытых словарях (Free Dictionary & Cambridge)...';
+                const [freeDictData, cambridgeData] = await Promise.allSettled([
+                    fetchFreeDictionary(rawWord),
+                    fetchCambridgeDictionary(rawWord)
+                ]);
+
+                const dictInfo = freeDictData.status === 'fulfilled' ? freeDictData.value : null;
+                const cambridgeInfo = cambridgeData.status === 'fulfilled' ? cambridgeData.value : null;
+
+                const phonetic = dictInfo?.phonetic || cambridgeInfo?.phonetic || '';
+                const openExamples = [
+                    ...(cambridgeInfo?.examples || []),
+                    ...(dictInfo?.examples || [])
+                ].slice(0, 4);
+
+                // Шаг 2: Генерация полных переводов и B2-C1 примеров через Gemini AI (или Fallback)
+                loadingStatus.textContent = 'Генерация B2–C1 примеров и полных переводов...';
+                
+                let enrichedData = null;
+                try {
+                    enrichedData = await enrichWithGeminiAI(rawWord, dictInfo, openExamples);
+                } catch (aiError) {
+                    console.warn('Gemini API недоступен, используем резервный режим:', aiError);
+                    enrichedData = await fallbackEnrichment(rawWord, dictInfo, openExamples);
+                }
+
+                const newEntry = {
+                    id: 'word-' + Date.now(),
+                    word: rawWord,
+                    phonetic: enrichedData.phonetic || phonetic || '',
+                    translations: enrichedData.translations,
+                    examples: enrichedData.examples,
+                    createdAt: Date.now()
+                };
+
+                vocabulary.unshift(newEntry);
+                saveVocabulary();
+                renderDictionary();
+
+                inputEl.value = '';
+                showToast(`Слово «${rawWord}» успешно добавлено!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Произошла ошибка при обработке слова. Попробуйте ещё раз.', 'error');
+            } finally {
+                inputEl.disabled = false;
+                submitBtn.disabled = false;
+                loadingBar.classList.add('hidden');
+                inputEl.focus();
+            }
+        }
+
+        // 1. Запрос к Free Dictionary API
+        async function fetchFreeDictionary(word) {
+            const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`;
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            const data = await res.json();
+            if (!Array.isArray(data) || !data[0]) return null;
+
+            const entry = data[0];
+            const phonetic = entry.phonetic || (entry.phonetics?.find(p => p.text)?.text) || '';
+            const examples = [];
+            const definitionsByPos = [];
+
+            if (Array.isArray(entry.meanings)) {
+                for (const m of entry.meanings) {
+                    const defs = [];
+                    for (const d of (m.definitions || [])) {
+                        if (d.definition) defs.push(d.definition);
+                        if (d.example && d.example.split(' ').length >= 5) {
+                            examples.push({ text: d.example, source: 'Словарь / Cambridge' });
+                        }
+                    }
+                    definitionsByPos.push({ pos: m.partOfSpeech, definitions: defs.slice(0, 4) });
+                }
+            }
+            return { phonetic, examples, definitionsByPos };
+        }
+
+        // 2. Попытка парсинга примеров и транскрипции из Cambridge Dictionary через публичный CORS-прокси
+        async function fetchCambridgeDictionary(word) {
+            try {
+                const slug = word.toLowerCase().trim().replace(/\s+/g, '-');
+                const targetUrl = `https://dictionary.cambridge.org/dictionary/english/${encodeURIComponent(slug)}`;
+                const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 4500); // Таймаут 4.5 сек, чтобы не тормозить UX
+
+                const res = await fetch(proxyUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (!res.ok) return null;
+                const json = await res.json();
+                if (!json.contents) return null;
+
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(json.contents, 'text/html');
+
+                const ipaEl = doc.querySelector('.ipa');
+                const phonetic = ipaEl ? `/${ipaEl.textContent.trim()}/` : '';
+
+                const exampleNodes = doc.querySelectorAll('.examp .eg');
+                const examples = [];
+                exampleNodes.forEach(node => {
+                    const text = node.textContent.replace(/\s+/g, ' ').trim();
+                    if (text && text.split(' ').length >= 5 && examples.length < 3) {
+                        examples.push({ text, source: 'Словарь / Cambridge' });
+                    }
+                });
+
+                return { phonetic, examples };
+            } catch (e) {
+                // Игнорируем ошибки CORS или таймаута прокси, т.к. далее подключается AI
+                return null;
+            }
+        }
+
+        // 3. Обогащение через Gemini API (с экспоненциальным backoff и структурированным JSON)
+        async function enrichWithGeminiAI(word, dictInfo, openExamples) {
+            const customKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
+            const apiKey = customKey || ENV_API_KEY;
+            const model = 'gemini-3-flash-preview';
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+            const openExamplesText = openExamples.length > 0
+                ? `Найденные примеры из открытых словарей:\n${openExamples.map((e, i) => `${i + 1}. "${e.text}"`).join('\n')}`
+                : 'Примеры в открытых словарях не найдены.';
+
+            const dictContext = dictInfo?.definitionsByPos?.length > 0
+                ? `Английские определения из словаря: ${JSON.stringify(dictInfo.definitionsByPos)}`
+                : '';
+
+            const prompt = `Ты — профессиональный лексикограф и преподаватель английского языка уровня C2.
+Проанализируй английское слово или фразу: "${word}".
+${dictContext}
+${openExamplesText}
+
+Выполни следующие задачи строго и качественно:
+1. Укажи точную транскрипцию IPA (например, /ˈmɪt.ɪ.ɡeɪt/).
+2. Дай МАКСИМАЛЬНО ПОЛНЫЙ список значений и переводов на русский язык, сгруппированный по частям речи (noun, verb, adjective, adverb, idiom, phrasal verb и т.д.). Включи прямые, переносные и контекстные значения.
+3. Подготовь ровно 3 или 4 естественных, богатых примера предложений на английском языке уровня B2–C1 с использованием слова "${word}" (в нужной грамматической форме) и точным литературным переводом на русский.
+   - Если среди найденных примеров из открытых словарей есть хорошие предложения уровня B2–C1, включи до 1–2 из них, сделай их литературный перевод и укажи source: "Словарь / Cambridge".
+   - Остальные примеры (или все 3–4, если словарных нет или они слишком примитивные уровня A1–A2) сгенерируй самостоятельно на уровне B2–C1 и укажи source: "AI B2–C1".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            phonetic: { type: "STRING" },
+                            translations: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        pos: { type: "STRING" },
+                                        meanings: {
+                                            type: "ARRAY",
+                                            items: { type: "STRING" }
+                                        }
+                                    },
+                                    required: ["pos", "meanings"]
+                                }
+                            },
+                            examples: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        en: { type: "STRING" },
+                                        ru: { type: "STRING" },
+                                        source: { type: "STRING" }
+                                    },
+                                    required: ["en", "ru", "source"]
+                                }
+                            }
+                        },
+                        required: ["phonetic", "translations", "examples"]
+                    }
+                }
+            };
+
+            // Запрос с экспоненциальной задержкой при временных сбоях
+            let response;
+            const delays = [1000, 2000, 4000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) break;
+                    if (response.status === 400 || response.status === 403) {
+                        throw new Error(`API Key error: ${response.status}`);
+                    }
+                } catch (err) {
+                    if (attempt === delays.length || err.message.includes('API Key')) throw err;
+                }
+                await new Promise(r => setTimeout(r, delays[attempt]));
+            }
+
+            if (!response || !response.ok) {
+                throw new Error('Gemini API request failed');
+            }
+
+            const result = await response.json();
+            const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJson) throw new Error('Empty Gemini response');
+
+            return JSON.parse(rawJson);
+        }
+
+        // 4. Резервный режим (если пользователь открыл файл локально без ключа Gemini API)
+        async function fallbackEnrichment(word, dictInfo, openExamples) {
+            showToast('Используется базовый словарный режим (укажите Gemini API ключ в настройках для B2–C1 генерации)', 'info');
+            
+            // Перевод самого слова через бесплатный MyMemory API
+            let mainRuTranslation = 'Перевод не найден';
+            try {
+                const transRes = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(word)}&langpair=en|ru`);
+                const transJson = await transRes.json();
+                if (transJson?.responseData?.translatedText) {
+                    mainRuTranslation = transJson.responseData.translatedText.toLowerCase();
+                }
+            } catch (e) {}
+
+            const translations = [];
+            if (dictInfo?.definitionsByPos?.length > 0) {
+                for (const item of dictInfo.definitionsByPos) {
+                    translations.push({
+                        pos: item.pos,
+                        meanings: [mainRuTranslation, ...item.definitions.slice(0, 2)]
+                    });
+                }
+            } else {
+                translations.push({ pos: 'word / phrase', meanings: [mainRuTranslation] });
+            }
+
+            const examples = [];
+            const sourceExamples = openExamples.length > 0 
+                ? openExamples.slice(0, 3) 
+                : [{ text: `Understanding how to use "${word}" in context elevates your English proficiency.`, source: 'Базовый шаблон' }];
+
+            for (const ex of sourceExamples) {
+                let ruEx = 'Перевод примера недоступен без AI ключа';
+                try {
+                    const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(ex.text)}&langpair=en|ru`);
+                    const j = await r.json();
+                    if (j?.responseData?.translatedText) ruEx = j.responseData.translatedText;
+                } catch (e) {}
+                examples.push({
+                    en: ex.text,
+                    ru: ruEx,
+                    source: ex.source || 'Словарь / Cambridge'
+                });
+            }
+
+            return {
+                phonetic: dictInfo?.phonetic || '',
+                translations,
+                examples
+            };
+        }
+
+        // =========================================================================
+        // ОТРИСОВКА ТАБЛИЦЫ И КАРТОЧЕК
+        // =========================================================================
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            const tableContainer = document.getElementById('table-view-container');
+            const cardsContainer = document.getElementById('cards-view-container');
+            const tableBtn = document.getElementById('view-table-btn');
+            const cardsBtn = document.getElementById('view-cards-btn');
+
+            if (mode === 'table') {
+                tableContainer.classList.remove('hidden');
+                cardsContainer.classList.add('hidden');
+                tableBtn.className = 'p-1.5 rounded-lg bg-indigo-50 text-indigo-600 transition-colors';
+                cardsBtn.className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-colors';
+            } else {
+                tableContainer.classList.add('hidden');
+                cardsContainer.classList.remove('hidden');
+                cardsBtn.className = 'p-1.5 rounded-lg bg-indigo-50 text-indigo-600 transition-colors';
+                tableBtn.className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800 transition-colors';
+            }
+            renderDictionary();
+        }
+
+        function highlightTargetWord(sentence, targetWord) {
+            if (!sentence || !targetWord) return escapeHtml(sentence || '');
+            const escapedSentence = escapeHtml(sentence);
+            // Ищем слово и его возможные словоформы (окончания -s, -ed, -ing и т.д.)
+            const cleanRoot = targetWord.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`\\b(${cleanRoot}[a-zA-Z]*)\\b`, 'gi');
+            return escapedSentence.replace(regex, '<span class="word-highlight">$1</span>');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderDictionary() {
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            const filtered = vocabulary.filter(item => {
+                if (!query) return true;
+                const inWord = item.word.toLowerCase().includes(query);
+                const inTrans = item.translations.some(t => 
+                    t.meanings.some(m => m.toLowerCase().includes(query))
+                );
+                const inExamples = item.examples.some(ex => 
+                    ex.en.toLowerCase().includes(query) || ex.ru.toLowerCase().includes(query)
+                );
+                return inWord || inTrans || inExamples;
+            });
+
+            document.getElementById('words-count').textContent = vocabulary.length;
+
+            const emptyState = document.getElementById('empty-state');
+            const tableContainer = document.getElementById('table-view-container');
+            const cardsContainer = document.getElementById('cards-view-container');
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                tableContainer.classList.add('hidden');
+                cardsContainer.classList.add('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+                if (currentViewMode === 'table') {
+                    tableContainer.classList.remove('hidden');
+                    cardsContainer.classList.add('hidden');
+                } else {
+                    tableContainer.classList.add('hidden');
+                    cardsContainer.classList.remove('hidden');
+                }
+            }
+
+            // 1. Рендер таблицы
+            const tbody = document.getElementById('dictionary-table-body');
+            tbody.innerHTML = filtered.map(item => {
+                const translationsHtml = item.translations.map(t => `
+                    <div class="mb-2 last:mb-0">
+                        <span class="inline-block text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 mr-1.5">
+                            ${escapeHtml(t.pos)}
+                        </span>
+                        <span class="text-slate-800 leading-relaxed">${escapeHtml(t.meanings.join(', '))}</span>
+                    </div>
+                `).join('');
+
+                const examplesHtml = item.examples.map(ex => {
+                    const isAi = ex.source && ex.source.includes('AI');
+                    const badgeClass = isAi 
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200' 
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                    const safeEnForJs = ex.en.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                    return `
+                        <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100 mb-2.5 last:mb-0 hover:border-slate-200 transition-colors">
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="text-slate-900 font-medium leading-snug text-sm">
+                                    ${highlightTargetWord(ex.en, item.word)}
+                                </p>
+                                <button onclick="speakText('${safeEnForJs}')" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg shrink-0 transition-colors cursor-pointer" title="Озвучить предложение">
+                                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <p class="text-slate-600 text-xs sm:text-sm mt-1 leading-relaxed">${escapeHtml(ex.ru)}</p>
+                            <div class="mt-2 flex items-center gap-2">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeClass}">
+                                    ${escapeHtml(ex.source || 'AI B2–C1')}
+                                </span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                const safeWordForJs = item.word.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                return `
+                    <tr class="hover:bg-slate-50/40 transition-colors align-top animate-fade-in">
+                        <td class="py-4 px-5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-base font-bold text-slate-900">${escapeHtml(item.word)}</div>
+                                    ${item.phonetic ? `<div class="text-xs font-mono text-slate-500 mt-0.5">${escapeHtml(item.phonetic)}</div>` : ''}
+                                </div>
+                                <button onclick="speakText('${safeWordForJs}')" class="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl transition-colors shrink-0 cursor-pointer" title="Озвучить слово">
+                                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                        <td class="py-4 px-5">
+                            ${translationsHtml}
+                        </td>
+                        <td class="py-4 px-5">
+                            ${examplesHtml}
+                        </td>
+                        <td class="py-4 px-4 text-right">
+                            <div class="flex items-center justify-end gap-1">
+                                <button onclick="openEditModal('${item.id}')" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors cursor-pointer" title="Редактировать">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteWord('${item.id}')" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer" title="Удалить">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // 2. Рендер карточек
+            cardsContainer.innerHTML = filtered.map(item => {
+                const safeWordForJs = item.word.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const translationsHtml = item.translations.map(t => `
+                    <div class="text-sm">
+                        <span class="text-[11px] font-semibold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600 mr-1">${escapeHtml(t.pos)}</span>
+                        <span class="text-slate-800">${escapeHtml(t.meanings.join(', '))}</span>
+                    </div>
+                `).join('');
+
+                const examplesHtml = item.examples.map(ex => {
+                    const isAi = ex.source && ex.source.includes('AI');
+                    const badgeClass = isAi ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                    const safeEnForJs = ex.en.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    return `
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="text-sm font-medium text-slate-900">${highlightTargetWord(ex.en, item.word)}</p>
+                                <button onclick="speakText('${safeEnForJs}')" class="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg shrink-0">
+                                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <p class="text-xs text-slate-600">${escapeHtml(ex.ru)}</p>
+                            <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(ex.source || 'AI B2–C1')}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4 animate-fade-in">
+                        <div class="space-y-4">
+                            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                                <div class="flex items-center gap-3">
+                                    <button onclick="speakText('${safeWordForJs}')" class="p-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl transition-colors">
+                                        <i data-lucide="volume-2" class="w-5 h-5"></i>
+                                    </button>
+                                    <div>
+                                        <h3 class="text-lg font-bold text-slate-900">${escapeHtml(item.word)}</h3>
+                                        ${item.phonetic ? `<span class="text-xs font-mono text-slate-500">${escapeHtml(item.phonetic)}</span>` : ''}
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="openEditModal('${item.id}')" class="p-2 text-slate-400 hover:text-indigo-600 rounded-xl">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    <button onclick="deleteWord('${item.id}')" class="p-2 text-slate-400 hover:text-rose-600 rounded-xl">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Переводы</div>
+                                ${translationsHtml}
+                            </div>
+
+                            <div class="space-y-2">
+                                <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Примеры B2–C1</div>
+                                ${examplesHtml}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // РЕДАКТИРОВАНИЕ И УДАЛЕНИЕ КАРТОЧЕК
+        // =========================================================================
+        function deleteWord(id) {
+            const target = vocabulary.find(w => w.id === id);
+            if (!target) return;
+            vocabulary = vocabulary.filter(w => w.id !== id);
+            saveVocabulary();
+            renderDictionary();
+            showToast(`Слово «${target.word}» удалено`, 'info');
+        }
+
+        function openEditModal(id) {
+            const item = vocabulary.find(w => w.id === id);
+            if (!item) return;
+
+            document.getElementById('edit-id').value = item.id;
+            document.getElementById('edit-word').value = item.word;
+            document.getElementById('edit-phonetic').value = item.phonetic || '';
+            
+            document.getElementById('edit-translations').value = item.translations
+                .map(t => `${t.pos}: ${t.meanings.join(', ')}`)
+                .join('\n');
+
+            document.getElementById('edit-examples').value = item.examples
+                .map(ex => `${ex.en} | ${ex.ru} | ${ex.source || 'AI B2–C1'}`)
+                .join('\n');
+
+            document.getElementById('edit-modal').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.add('hidden');
+        }
+
+        function saveEditedWord(event) {
+            event.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const idx = vocabulary.findIndex(w => w.id === id);
+            if (idx === -1) return;
+
+            const word = document.getElementById('edit-word').value.trim();
+            const phonetic = document.getElementById('edit-phonetic').value.trim();
+            
+            const rawTrans = document.getElementById('edit-translations').value.trim();
+            const translations = rawTrans.split('\n').filter(Boolean).map(line => {
+                const colonIdx = line.indexOf(':');
+                if (colonIdx !== -1) {
+                    const pos = line.slice(0, colonIdx).trim();
+                    const meanings = line.slice(colonIdx + 1).split(',').map(s => s.trim()).filter(Boolean);
+                    return { pos, meanings };
+                }
+                return { pos: 'meaning', meanings: [line.trim()] };
+            });
+
+            const rawEx = document.getElementById('edit-examples').value.trim();
+            const examples = rawEx.split('\n').filter(Boolean).map(line => {
+                const parts = line.split('|').map(s => s.trim());
+                return {
+                    en: parts[0] || '',
+                    ru: parts[1] || '',
+                    source: parts[2] || 'Отредактировано'
+                };
+            });
+
+            vocabulary[idx] = {
+                ...vocabulary[idx],
+                word,
+                phonetic,
+                translations,
+                examples
+            };
+
+            saveVocabulary();
+            renderDictionary();
+            closeEditModal();
+            showToast('Изменения сохранены', 'success');
+        }
+
+        // =========================================================================
+        // ЭКСПОРТ В CSV (EXCEL UTF-8 BOM) И БУФЕР ОБМЕНА (TSV ДЛЯ NOTION / GOOGLE SHEETS)
+        // =========================================================================
+        function formatTranslationsPlain(translations) {
+            return translations.map(t => `[${t.pos}] ${t.meanings.join(', ')}`).join('; ');
+        }
+
+        function formatExamplesPlain(examples) {
+            return examples.map((ex, idx) => `${idx + 1}. ${ex.en} — ${ex.ru} (${ex.source})`).join('\n');
+        }
+
+        function exportToCSV() {
+            if (vocabulary.length === 0) {
+                showToast('Словарь пуст — нечего экспортировать', 'error');
+                return;
+            }
+
+            const headers = ['Слово', 'Транскрипция', 'Все переводы', 'Примеры (B2-C1) и перевод'];
+            const rows = vocabulary.map(item => [
+                item.word,
+                item.phonetic || '',
+                formatTranslationsPlain(item.translations),
+                formatExamplesPlain(item.examples)
+            ]);
+
+            const escapeCsvCell = (cell) => {
+                const str = String(cell ?? '').replace(/"/g, '""');
+                return `"${str}"`;
+            };
+
+            const csvContent = [
+                headers.map(escapeCsvCell).join(';'), // Точка с запятой — стандарт для русскоязычного Excel
+                ...rows.map(row => row.map(escapeCsvCell).join(';'))
+            ].join('\r\n');
+
+            // Добавляем UTF-8 BOM (\uFEFF) для корректного отображения кириллицы в Excel
+            const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            
+            link.href = url;
+            link.setAttribute('download', `LexiFlow_Vocabulary_${dateStr}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('CSV-файл с поддержкой Excel успешно скачан!', 'success');
+        }
+
+        function copyToClipboardTSV() {
+            if (vocabulary.length === 0) {
+                showToast('Словарь пуст — нечего копировать', 'error');
+                return;
+            }
+
+            const headers = ['Слово', 'Транскрипция', 'Все переводы', 'Примеры (B2-C1) и перевод'];
+            const sanitizeTsv = (val) => {
+                // Внутри ячейки TSV переносы строк заменяем на ' // ', а табуляции на пробелы, чтобы таблица не разъехалась при вставке
+                return String(val ?? '')
+                    .replace(/\t/g, ' ')
+                    .replace(/\r?\n/g, ' // ');
+            };
+
+            const tsvLines = [
+                headers.join('\t'),
+                ...vocabulary.map(item => [
+                    sanitizeTsv(item.word),
+                    sanitizeTsv(item.phonetic),
+                    sanitizeTsv(formatTranslationsPlain(item.translations)),
+                    sanitizeTsv(formatExamplesPlain(item.examples))
+                ].join('\t'))
+            ];
+
+            const tsvText = tsvLines.join('\n');
+
+            // Надежное копирование через скрытый textarea и execCommand('copy') (работает и в iframe, и локально)
+            const textArea = document.createElement('textarea');
+            textArea.value = tsvText;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+
+            try {
+                document.execCommand('copy');
+                showToast('Скопировано! Вставьте (Ctrl+V) в Google Таблицы или Notion', 'success');
+            } catch (err) {
+                showToast('Ошибка при копировании в буфер обмена', 'error');
+            } finally {
+                document.body.removeChild(textArea);
+            }
+        }
+
+        // =========================================================================
+        // НАСТРОЙКИ API КЛЮЧА И УВЕДОМЛЕНИЯ (TOAST)
+        // =========================================================================
+        function openSettingsModal() {
+            const savedKey = localStorage.getItem(API_KEY_STORAGE) || '';
+            document.getElementById('custom-api-key-input').value = savedKey;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function saveCustomApiKey() {
+            const val = document.getElementById('custom-api-key-input').value.trim();
+            if (val) {
+                localStorage.setItem(API_KEY_STORAGE, val);
+                showToast('Пользовательский Gemini API ключ сохранен', 'success');
+            } else {
+                localStorage.removeItem(API_KEY_STORAGE);
+                showToast('Используется системный режим API', 'info');
+            }
+            updateApiStatusIndicator();
+            closeSettingsModal();
+        }
+
+        function clearCustomApiKey() {
+            localStorage.removeItem(API_KEY_STORAGE);
+            document.getElementById('custom-api-key-input').value = '';
+            updateApiStatusIndicator();
+            showToast('Пользовательский ключ удален', 'info');
+        }
+
+        function updateApiStatusIndicator() {
+            const dot = document.getElementById('api-status-dot');
+            const hasCustom = Boolean(localStorage.getItem(API_KEY_STORAGE));
+            dot.className = hasCustom 
+                ? 'w-2 h-2 rounded-full bg-indigo-600' 
+                : 'w-2 h-2 rounded-full bg-emerald-500';
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-slate-900 text-white border-slate-800',
+                error: 'bg-rose-600 text-white border-rose-700',
+                info: 'bg-indigo-600 text-white border-indigo-700'
+            };
+
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium animate-fade-in ${styles[type] || styles.success}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
