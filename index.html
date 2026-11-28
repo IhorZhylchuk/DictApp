@@ -914,6 +914,116 @@
         async function enrichWithGeminiAI(word, dictInfo, openExamples) {
             const customKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
             const apiKey = customKey || ENV_API_KEY;
+            const models = [
+                'gemini-3.5-flash-lite',
+                'gemini-3.1-flash-lite',
+                'gemini-3.8-flash',
+                'gemini-2.5-flash',
+                'gemini-3-flash-preview'
+            ];
+
+            const openExamplesText = openExamples.length > 0
+                ? `Найденные примеры из открытых словарей:\n${openExamples.map((e, i) => `${i + 1}. "${e.text}"`).join('\n')}`
+                : 'Примеры в открытых словарях не найдены.';
+
+            const dictContext = dictInfo?.definitionsByPos?.length > 0
+                ? `Английские определения из словаря: ${JSON.stringify(dictInfo.definitionsByPos)}`
+                : '';
+
+            const prompt = `Ты — профессиональный лексикограф и преподаватель английского языка уровня C2.
+Проанализируй английское слово или фразу: "${word}".
+${dictContext}
+${openExamplesText}
+
+Выполни следующие задачи строго и качественно:
+1. Укажи точную транскрипцию IPA (например, /ˈmɪt.ɪ.ɡeɪt/).
+2. Дай МАКСИМАЛЬНО ПОЛНЫЙ список значений и переводов на русский язык, сгруппированный по частям речи (noun, verb, adjective, adverb, idiom, phrasal verb и т.д.). Включи прямые, переносные и контекстные значения.
+3. Подготовь ровно 3 или 4 естественных, богатых примера предложений на английском языке уровня B2–C1 с использованием слова "${word}" (в нужной грамматической форме) и точным литературным переводом на русский.
+   - Если среди найденных примеров из открытых словарей есть хорошие предложения уровня B2–C1, включи до 1–2 из них, сделай их литературный перевод и укажи source: "Словарь / Cambridge".
+   - Остальные примеры (или все 3–4, если словарных нет или они слишком примитивные уровня A1–A2) сгенерируй самостоятельно на уровне B2–C1 и укажи source: "AI B2–C1".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            phonetic: { type: "STRING" },
+                            translations: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        pos: { type: "STRING" },
+                                        meanings: {
+                                            type: "ARRAY",
+                                            items: { type: "STRING" }
+                                        }
+                                    },
+                                    required: ["pos", "meanings"]
+                                }
+                            },
+                            examples: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        en: { type: "STRING" },
+                                        ru: { type: "STRING" },
+                                        source: { type: "STRING" }
+                                    },
+                                    required: ["en", "ru", "source"]
+                                }
+                            }
+                        },
+                        required: ["phonetic", "translations", "examples"]
+                    }
+                }
+            };
+
+            let response = null;
+            for (const model of models) {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+                const delays = [1000, 2000];
+
+                for (let attempt = 0; attempt <= delays.length; attempt++) {
+                    try {
+                        response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+                        if (response.ok) break;
+                        if (response.status === 400 || response.status === 403) {
+                            throw new Error(`API Key error: ${response.status}`);
+                        }
+                        if (response.status === 429 || response.status === 404) {
+                            console.warn(`Модель ${model} недоступна (${response.status}), переключаемся на следующую...`);
+                            break;
+                        }
+                    } catch (err) {
+                        if (err.message.includes('API Key')) throw err;
+                        if (attempt === delays.length) break;
+                    }
+                    await new Promise(r => setTimeout(r, delays[attempt]));
+                }
+
+                if (response && response.ok) break;
+            }
+
+            if (!response || !response.ok) {
+                throw new Error('Gemini API request failed');
+            }
+
+            const result = await response.json();
+            const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawJson) throw new Error('Empty Gemini response');
+
+            return JSON.parse(rawJson);
+            /*
+            const customKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
+            const apiKey = customKey || ENV_API_KEY;
             const model = 'gemini-3.5-flash-lite';
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
@@ -1006,6 +1116,7 @@ ${openExamplesText}
             if (!rawJson) throw new Error('Empty Gemini response');
 
             return JSON.parse(rawJson);
+            */
         }
 
         // 4. Резервный режим (если пользователь открыл файл локально без ключа Gemini API)
@@ -1058,6 +1169,7 @@ ${openExamplesText}
                 translations,
                 examples
             };
+            
         }
 
         // =========================================================================
