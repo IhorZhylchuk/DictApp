@@ -914,7 +914,7 @@
         async function enrichWithGeminiAI(word, dictInfo, openExamples) {
             const customKey = localStorage.getItem(API_KEY_STORAGE)?.trim();
             const apiKey = customKey || ENV_API_KEY;
-            const model = 'gemini-3-flash-preview';
+            const model = 'gemini-3.5-flash-lite';
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
             const openExamplesText = openExamples.length > 0
